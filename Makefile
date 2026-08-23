@@ -1,4 +1,4 @@
-.PHONY: build build-dev help list up shell down attach
+.PHONY: build build-prod build-dev help list up-dev up-prod shell db-up db-shell dropdb createdb down fresh attach tests check-migrations publish
 
 DOCKER_COMPOSE_EXEC=$$(command -v docker-compose >/dev/null 2>&1 && echo 'docker-compose' || echo 'docker compose')
 
@@ -33,11 +33,15 @@ db-up:
 db-shell: db-up
 	${DOCKER_COMPOSE_EXEC} exec postgres /bin/bash
 
-dropdb: down db-up ## Drop postgres db
-	${DOCKER_COMPOSE_EXEC} exec postgres dropdb -U postgres postgres || true
+dropdb: ## Drop postgres db
+	$(MAKE) down
+	$(MAKE) db-up
+	${DOCKER_COMPOSE_EXEC} ${DEV_DOCKER_COMPOSE_ARGS} exec postgres dropdb -U postgres postgres || true
 
-createdb: down db-up ## Create postgres db
-	${DOCKER_COMPOSE_EXEC} exec postgres createdb -U postgres postgres
+createdb: ## Create postgres db
+	$(MAKE) down
+	$(MAKE) db-up
+	${DOCKER_COMPOSE_EXEC} ${DEV_DOCKER_COMPOSE_ARGS} exec postgres createdb -U postgres postgres
 
 down:
 	${DOCKER_COMPOSE_EXEC} down
@@ -52,15 +56,11 @@ attach:
 	docker attach $$(docker ps -qf name=vittlify_vittlify_1)
 
 tests: build-dev ## Run tests
-	${DOCKER_COMPOSE_EXEC} ${DEV_DOCKER_COMPOSE_ARGS} run vittlify /bin/bash -c 'python manage.py test'
+	${DOCKER_COMPOSE_EXEC} ${DEV_DOCKER_COMPOSE_ARGS} run --rm vittlify /bin/bash -c 'python manage.py test'
 
 check-migrations: build-dev ## Check for missing migrations
-	${DOCKER_COMPOSE_EXEC} ${DEV_DOCKER_COMPOSE_ARGS} run vittlify /bin/bash -c 'python manage.py makemigrations --check'
+	${DOCKER_COMPOSE_EXEC} ${DEV_DOCKER_COMPOSE_ARGS} run --rm vittlify /bin/bash -c 'python manage.py makemigrations --check --dry-run'
 
 publish: build-prod ## Publish container image to dockerhub
 	docker push kyokley/vittlify
 	docker push kyokley/vittlify-node
-
-SOCKET ?= /tmp/vittlify-pgdump-socket
-# May need to set this to host.docker.internal on mac os systems
-DOCKER_LOCALHOST ?= localhost

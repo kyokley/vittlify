@@ -3,8 +3,10 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric import padding, ed25519, ec, dsa
 from cryptography.exceptions import InvalidSignature
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 from django.utils.timezone import utc, localtime
 from django.contrib.auth.models import User
 from datetime import datetime, timedelta
@@ -44,9 +46,14 @@ class Item(models.Model):
         existing = (cls.objects
                        .filter(shopping_list=shopping_list)
                        .filter(name__iexact=trimmed_name)
-                       .filter(_done=False)
                        .first())
         if existing:
+            if existing.done:
+                # Recycle the completed item instead of inserting a new row,
+                # which would violate the (name, shopping_list) unique constraint.
+                existing.comments = comments
+                existing.done = False  # setter also clears date_completed
+                existing.save()
             return existing
 
         new_item = cls()
@@ -237,9 +244,11 @@ class RecentlyCompletedShoppingList:
 
 
 class ShoppingListManager(models.Manager):
+    @transaction.atomic
     def create(self, *args, **kwargs):
         obj = super().create(*args, **kwargs)
-        ShoppingListMember.objects.create(shopper=obj.owner, shopping_list=obj)
+        ShoppingListMember.objects.get_or_create(shopper=obj.owner,
+                                                 shopping_list=obj)
         return obj
 
 
@@ -299,6 +308,14 @@ class ShoppingList(models.Model):
             return (cls.objects
                        .filter(shoppinglistmember__shopper=shopper)
                        .get(query))
+
+
+@receiver(post_save, sender=ShoppingList, dispatch_uid='shopping_list_owner_membership')
+def create_owner_membership(sender, instance, created, **kwargs):
+    # Covers creation paths that bypass Manager.create (admin, save(), fixtures).
+    if created:
+        ShoppingListMember.objects.get_or_create(shopper=instance.owner,
+                                                 shopping_list=instance)
 
 
 class ShoppingListMember(models.Model):

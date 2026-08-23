@@ -12,7 +12,6 @@ https://docs.djangoproject.com/en/1.8/ref/settings/
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 import os
-from distutils.util import strtobool
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -38,7 +37,7 @@ except IOError:
     except IOError:
         Exception('Please create a %s file with random characters to generate your secret key!' % SECRET_FILE)
 
-DEBUG = strtobool(os.getenv('DEBUG', 'false'))
+DEBUG = os.getenv('DEBUG', 'false').lower() in ('1', 'true', 'yes', 'on')
 
 ALLOWED_HOSTS = ['vittlify', 'localhost']
 
@@ -53,7 +52,7 @@ INSTALLED_APPS = (
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'groceries',
-    'django_cron',
+    'config.apps.DjangoCronConfig',
     'django_extensions',
 )
 

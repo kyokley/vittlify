@@ -1,5 +1,6 @@
+from django.conf import settings
 from django.contrib.auth.models import User
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from groceries.models import Item
 from groceries.models import Shopper
@@ -13,9 +14,19 @@ DEFAULT_PASSWORD = 'wert66'
 class Command(BaseCommand):
     help = 'Seed the database with dummy shoppers, shopping lists, and items.'
 
+    def add_arguments(self, parser):
+        parser.add_argument('--password',
+                            default=DEFAULT_PASSWORD,
+                            help='Password for the seeded demo accounts')
+
     def handle(self, *args, **options):
-        alice = self._get_or_create_shopper('alice', 'alice@example.com')
-        bob = self._get_or_create_shopper('bob', 'bob@example.com')
+        if not settings.DEBUG:
+            raise CommandError('seed_data creates accounts with known passwords '
+                               'and refuses to run when DEBUG is false.')
+
+        password = options['password']
+        alice = self._get_or_create_shopper('alice', 'alice@example.com', password)
+        bob = self._get_or_create_shopper('bob', 'bob@example.com', password)
 
         groceries_list = self._get_or_create_list('Groceries', alice)
         costco_list = self._get_or_create_list('Costco Run', alice)
@@ -43,13 +54,13 @@ class Command(BaseCommand):
         self._add_item(costco_list, 'Rotisserie Chicken', done=True)
 
         self.stdout.write(self.style.SUCCESS('Successfully seeded the database.'))
-        self.stdout.write(f'Log in as alice or bob with password "{DEFAULT_PASSWORD}".')
+        self.stdout.write(f'Log in as alice or bob with password "{password}".')
 
-    def _get_or_create_shopper(self, username, email):
+    def _get_or_create_shopper(self, username, email, password):
         user, user_created = User.objects.get_or_create(username=username,
                                                         defaults={'email': email})
         if user_created:
-            user.set_password(DEFAULT_PASSWORD)
+            user.set_password(password)
             user.save()
             self.stdout.write(f'Created shopper "{username}"')
 

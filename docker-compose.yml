@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres
+    image: postgres:18
     volumes:
       - vittlify-data:/var/lib/postgresql
 

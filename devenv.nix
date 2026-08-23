@@ -22,7 +22,7 @@
   # https://devenv.sh/languages/
   languages.python = {
     enable = true;
-    version = "3.14";
+    version = "3.10";
     uv = {
       enable = true;
     };
@@ -76,7 +76,7 @@
       _docker_run 'python manage.py test'
     '';
     check-migrations.exec = ''
-      _docker_run 'python manage.py makemigrations --check'
+      _docker_run 'python manage.py makemigrations --check --dry-run'
     '';
     createdb.exec = ''
       _docker_exec postgres createdb -U postgres postgres
