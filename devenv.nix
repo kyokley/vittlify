@@ -64,6 +64,7 @@
       up -d
       sleep 3
       _docker_exec vittlify /bin/bash -c 'python manage.py migrate'
+      _docker_exec vittlify /bin/bash -c 'python manage.py seed_data'
     '';
     attach.exec = ''
       _docker_base attach "$@"

@@ -225,7 +225,7 @@ class Shopper(models.Model):
         return cls.objects.filter(user=user).first()
 
 
-class RecentlyCompletedShoppingList(object):
+class RecentlyCompletedShoppingList:
     def __init__(self,
                  owner,
                  name='Finished'
@@ -236,12 +236,21 @@ class RecentlyCompletedShoppingList(object):
         self.displayItems = [x for x in Item.recentlyCompletedByShopper(self.owner)]
 
 
+class ShoppingListManager(models.Manager):
+    def create(self, *args, **kwargs):
+        obj = super().create(*args, **kwargs)
+        ShoppingListMember.objects.create(shopper=obj.owner, shopping_list=obj)
+        return obj
+
+
 class ShoppingList(models.Model):
     owner = models.ForeignKey('Shopper', related_name='owned_lists', on_delete=models.PROTECT)
     name = models.CharField(max_length=200, default='')
     date_added = models.DateTimeField(auto_now_add=True)
     date_edited = models.DateTimeField(auto_now=True)
     guid = models.CharField(max_length=32, default=createToken, unique=True, null=False)
+
+    objects = ShoppingListManager()
 
     class Meta:
         ordering = ('date_added',)
@@ -250,11 +259,8 @@ class ShoppingList(models.Model):
     def new(cls,
             name,
             owner):
-        obj = cls()
-        obj.name = name
-        obj.owner = owner
-        obj.save()
-        return obj
+        return cls.objects.create(name=name,
+                                  owner=owner)
 
     def __str__(self):
         return 'id: {id} n: {name} o: {username}'.format(id=self.id,
@@ -276,8 +282,7 @@ class ShoppingList(models.Model):
         for item in self.items.all():
             if item.comments:
                 return True
-        else:
-            return False
+        return False
 
     def displayItems(self):
         return self.items.filter(_done=False)
