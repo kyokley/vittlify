@@ -1,15 +1,14 @@
 import hashlib
 from cryptography.hazmat.primitives import serialization, hashes
-from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric import padding, ed25519, ec, dsa
 from cryptography.exceptions import InvalidSignature
 from django.db import models, transaction
 from django.db.models import Q
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from django.utils.timezone import utc, localtime
+from django.utils.timezone import localtime
 from django.contrib.auth.models import User
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from .email_template import EMAIL_TEMPLATE
 from groceries.utils import createToken
 
@@ -95,7 +94,7 @@ class Item(models.Model):
 
     def _set_done(self, val):
         if val:
-            self.date_completed = datetime.utcnow().replace(tzinfo=utc)
+            self.date_completed = datetime.now(timezone.utc)
         else:
             self.date_completed = None
         self._done = val
@@ -121,7 +120,7 @@ class Item(models.Model):
         return items
 
     def recentlyCompleted(self):
-        return self.done and self.date_completed > datetime.now().replace(tzinfo=utc) - timedelta(days=RECENTLY_COMPLETED_DAYS)
+        return self.done and self.date_completed > datetime.now(timezone.utc) - timedelta(days=RECENTLY_COMPLETED_DAYS)
 
     @classmethod
     def get_by_guid(cls, guid, shopper=None):
@@ -370,7 +369,9 @@ class WebSocketToken(models.Model):
     date_edited = models.DateTimeField(auto_now=True)
 
     class Meta:
-        index_together = ['shopper', 'active']
+        # Converted from index_together (removed in Django 5.1); name is the
+        # one index_together originally generated for this table.
+        indexes = [models.Index(fields=['shopper', 'active'], name='groceries_w_shopper_16baf6_idx')]
 
     def __str__(self):
         return 'id: %s guid: %s u: %s act: %s added: %s edited: %s' % (self.id,
@@ -481,7 +482,7 @@ class SshKey(models.Model):
 
     @property
     def rsaObj(self):
-        return serialization.load_ssh_public_key(self.ssh_format.encode(), default_backend())
+        return serialization.load_ssh_public_key(self.ssh_format.encode())
 
     def verify(self, message, signature):
         try:

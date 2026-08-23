@@ -22,7 +22,7 @@
   # https://devenv.sh/languages/
   languages.python = {
     enable = true;
-    version = "3.10";
+    version = "3.14";
     uv = {
       enable = true;
     };

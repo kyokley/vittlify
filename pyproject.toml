@@ -3,26 +3,25 @@ name = "vittlify"
 version = "0.1.0"
 description = ""
 authors = [{ name = "Kevin Yokley", email = "kyokley2@gmail.com" }]
-requires-python = ">=3.10,<3.11"
+requires-python = ">=3.14,<4"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "Django>=3.2.9,<4",
+    "Django>=5.2,<5.3",
     "psycopg2>=2.9.2,<3",
     "djangorestframework>=3.12.4,<4",
-    "django-cron>=0.5.1,<0.6",
     "requests>=2.26.0,<3",
-    "cryptography>=36.0.0,<37",
+    "cryptography>=50,<51",
     "gunicorn>=20.1.0,<21",
-    "django-extensions>=3.1.5,<4",
+    "django-extensions>=3.1.5,<5",
 ]
 
 [dependency-groups]
 dev = [
-    "bpython>=0.22.1,<0.23",
-    "pdbpp>=0.10.3,<0.11",
+    "bpython>=0.26,<0.27",
+    "pdbpp>=0.12.1,<0.13",
     "mock>=4.0.3,<5",
 ]
 

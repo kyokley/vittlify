@@ -16,8 +16,13 @@ class Migration(migrations.Migration):
             name='active',
             field=models.BooleanField(default=True),
         ),
-        migrations.AlterIndexTogether(
-            name='websockettoken',
-            index_together=set([('shopper', 'active')]),
+        # Converted from AlterIndexTogether (removed in Django 5.1); name is the
+        # one index_together originally generated for this table.
+        migrations.AddIndex(
+            model_name='websockettoken',
+            index=models.Index(
+                fields=['shopper', 'active'],
+                name='groceries_w_shopper_16baf6_idx',
+            ),
         ),
     ]
