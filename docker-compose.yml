@@ -1,10 +1,8 @@
-version: '3.6'
-
 services:
   postgres:
     image: postgres
     volumes:
-      - vittlify-data:/var/lib/postgresql/data
+      - vittlify-data:/var/lib/postgresql
 
   vittlify:
     image: kyokley/vittlify
