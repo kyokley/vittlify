@@ -92,7 +92,7 @@
       ssh -q -M -S ${config.env.SOCKET} -fnNT -L 5632:localhost:5632 ${config.env.REMOTE_SSH_SERVER} 2>&1 >/dev/null
 
       docker run \
-        --rm -it \
+        --rm -i \
         --net=host \
         -e "PGTZ=America/Chicago" \
         -v "${config.env.PGPASS_PATH}:/root/.pgpass" \

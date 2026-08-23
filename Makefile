@@ -64,23 +64,3 @@ publish: build-prod ## Publish container image to dockerhub
 SOCKET ?= /tmp/vittlify-pgdump-socket
 # May need to set this to host.docker.internal on mac os systems
 DOCKER_LOCALHOST ?= localhost
-
-db-reload: dropdb createdb ## Dump db for loading locally
-	echo SOCKET=${SOCKET}
-	echo ALMAGEST_SSH_SERVER=${ALMAGEST_SSH_SERVER}
-	echo DOCKER_LOCALHOST=${DOCKER_LOCALHOST}
-	ssh -q -M -S ${SOCKET} -fnNT -L 5632:localhost:5632 ${ALMAGEST_SSH_SERVER} 2>&1 >/dev/null
-	docker run \
-        --rm -it \
-        --net=host \
-        -e "PGTZ=America/Chicago" \
-        -v "$$HOME/.pgpass:/root/.pgpass" \
-        --entrypoint "pg_dump" \
-        kyokley/psql \
-        -U postgres -h ${DOCKER_LOCALHOST} -p 5632 -d postgres | docker run \
-        --rm -i \
-        --net=host \
-        -v "$$HOME/.pgpass:/root/.pgpass" \
-        kyokley/psql \
-        -U postgres -h ${DOCKER_LOCALHOST} -p 5633 postgres
-	ssh -q -S ${SOCKET} -O exit ${ALMAGEST_SSH_SERVER} 2>&1 >/dev/null
