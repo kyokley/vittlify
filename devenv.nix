@@ -1,9 +1,15 @@
-{ pkgs, lib, config, inputs, ... }:
+{ pkgs, config, lib, ... }:
 
 {
   # https://devenv.sh/basics/
   env = rec {
     GREET = "Vittlify";
+
+    SOCKET = "/tmp/vittlify-pgdump-socket";
+    DOCKER_LOCALHOST = "localhost";
+
+    REMOTE_SSH_SERVER = lib.mkDefault ""; # Override this in devenv.local.nix
+    PGPASS_PATH = lib.mkDefault "";
 
     DEFAULT_DOCKER_COMPOSE_ARGS = "-f docker-compose.yml";
     PROD_DOCKER_COMPOSE_ARGS = "${DEFAULT_DOCKER_COMPOSE_ARGS} -f compose/docker-compose.prod.yml";
@@ -78,8 +84,27 @@
       _docker_exec postgres dropdb -U postgres postgres || true
     '';
     db-reload.exec = ''
+      set -x
+
       dropdb
       createdb
+
+      ssh -q -M -S ${config.env.SOCKET} -fnNT -L 5632:localhost:5632 ${config.env.REMOTE_SSH_SERVER} 2>&1 >/dev/null
+
+      docker run \
+        --rm -it \
+        --net=host \
+        -e "PGTZ=America/Chicago" \
+        -v "${config.env.PGPASS_PATH}:/root/.pgpass" \
+        --entrypoint "pg_dump" \
+        kyokley/psql \
+        -U postgres -h ${config.env.DOCKER_LOCALHOST} -p 5632 -d postgres | docker run \
+        --rm -i \
+        --net=host \
+        -v "${config.env.PGPASS_PATH}:/root/.pgpass" \
+        kyokley/psql \
+        -U postgres -h ${config.env.DOCKER_LOCALHOST} -p 5633 postgres
+      ssh -q -S ${config.env.SOCKET} -O exit ${config.env.REMOTE_SSH_SERVER} 2>&1 >/dev/null
     '';
   };
 
