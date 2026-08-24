@@ -1,4 +1,5 @@
 import json
+from django.db import IntegrityError
 from groceries.serializers import (ItemSerializer,
                                    ShoppingListSerializer,
                                    ShopperSerializer,
@@ -461,8 +462,12 @@ class CliShoppingListItemsView(ShoppingListItemsView):
             except ShoppingList.DoesNotExist:
                 return Response('Provided guid did not match any lists', status=status.HTTP_404_NOT_FOUND)
 
-            item = Item.new(name, shopping_list, comments=comments)
-            item.save()
+            try:
+                item = Item.new(name, shopping_list, comments=comments)
+                item.save()
+            except IntegrityError:
+                return Response('Item already exists on this list',
+                                status=status.HTTP_409_CONFLICT)
 
             serializer = ItemSerializer(item)
             return Response(serializer.data)

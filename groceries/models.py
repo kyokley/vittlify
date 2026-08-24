@@ -1,13 +1,14 @@
 import hashlib
 from cryptography.hazmat.primitives import serialization, hashes
-from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric import padding, ed25519, ec, dsa
 from cryptography.exceptions import InvalidSignature
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
-from django.utils.timezone import utc, localtime
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.utils.timezone import localtime
 from django.contrib.auth.models import User
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from .email_template import EMAIL_TEMPLATE
 from groceries.utils import createToken
 
@@ -44,9 +45,14 @@ class Item(models.Model):
         existing = (cls.objects
                        .filter(shopping_list=shopping_list)
                        .filter(name__iexact=trimmed_name)
-                       .filter(_done=False)
                        .first())
         if existing:
+            if existing.done:
+                # Recycle the completed item instead of inserting a new row,
+                # which would violate the (name, shopping_list) unique constraint.
+                existing.comments = comments
+                existing.done = False  # setter also clears date_completed
+                existing.save()
             return existing
 
         new_item = cls()
@@ -88,7 +94,7 @@ class Item(models.Model):
 
     def _set_done(self, val):
         if val:
-            self.date_completed = datetime.utcnow().replace(tzinfo=utc)
+            self.date_completed = datetime.now(timezone.utc)
         else:
             self.date_completed = None
         self._done = val
@@ -114,7 +120,7 @@ class Item(models.Model):
         return items
 
     def recentlyCompleted(self):
-        return self.done and self.date_completed > datetime.now().replace(tzinfo=utc) - timedelta(days=RECENTLY_COMPLETED_DAYS)
+        return self.done and self.date_completed > datetime.now(timezone.utc) - timedelta(days=RECENTLY_COMPLETED_DAYS)
 
     @classmethod
     def get_by_guid(cls, guid, shopper=None):
@@ -225,7 +231,7 @@ class Shopper(models.Model):
         return cls.objects.filter(user=user).first()
 
 
-class RecentlyCompletedShoppingList(object):
+class RecentlyCompletedShoppingList:
     def __init__(self,
                  owner,
                  name='Finished'
@@ -236,12 +242,23 @@ class RecentlyCompletedShoppingList(object):
         self.displayItems = [x for x in Item.recentlyCompletedByShopper(self.owner)]
 
 
+class ShoppingListManager(models.Manager):
+    @transaction.atomic
+    def create(self, *args, **kwargs):
+        obj = super().create(*args, **kwargs)
+        ShoppingListMember.objects.get_or_create(shopper=obj.owner,
+                                                 shopping_list=obj)
+        return obj
+
+
 class ShoppingList(models.Model):
     owner = models.ForeignKey('Shopper', related_name='owned_lists', on_delete=models.PROTECT)
     name = models.CharField(max_length=200, default='')
     date_added = models.DateTimeField(auto_now_add=True)
     date_edited = models.DateTimeField(auto_now=True)
     guid = models.CharField(max_length=32, default=createToken, unique=True, null=False)
+
+    objects = ShoppingListManager()
 
     class Meta:
         ordering = ('date_added',)
@@ -250,11 +267,8 @@ class ShoppingList(models.Model):
     def new(cls,
             name,
             owner):
-        obj = cls()
-        obj.name = name
-        obj.owner = owner
-        obj.save()
-        return obj
+        return cls.objects.create(name=name,
+                                  owner=owner)
 
     def __str__(self):
         return 'id: {id} n: {name} o: {username}'.format(id=self.id,
@@ -276,8 +290,7 @@ class ShoppingList(models.Model):
         for item in self.items.all():
             if item.comments:
                 return True
-        else:
-            return False
+        return False
 
     def displayItems(self):
         return self.items.filter(_done=False)
@@ -294,6 +307,14 @@ class ShoppingList(models.Model):
             return (cls.objects
                        .filter(shoppinglistmember__shopper=shopper)
                        .get(query))
+
+
+@receiver(post_save, sender=ShoppingList, dispatch_uid='shopping_list_owner_membership')
+def create_owner_membership(sender, instance, created, **kwargs):
+    # Covers creation paths that bypass Manager.create (admin, save(), fixtures).
+    if created:
+        ShoppingListMember.objects.get_or_create(shopper=instance.owner,
+                                                 shopping_list=instance)
 
 
 class ShoppingListMember(models.Model):
@@ -348,7 +369,9 @@ class WebSocketToken(models.Model):
     date_edited = models.DateTimeField(auto_now=True)
 
     class Meta:
-        index_together = ['shopper', 'active']
+        # Converted from index_together (removed in Django 5.1); name is the
+        # one index_together originally generated for this table.
+        indexes = [models.Index(fields=['shopper', 'active'], name='groceries_w_shopper_16baf6_idx')]
 
     def __str__(self):
         return 'id: %s guid: %s u: %s act: %s added: %s edited: %s' % (self.id,
@@ -459,7 +482,7 @@ class SshKey(models.Model):
 
     @property
     def rsaObj(self):
-        return serialization.load_ssh_public_key(self.ssh_format.encode(), default_backend())
+        return serialization.load_ssh_public_key(self.ssh_format.encode())
 
     def verify(self, message, signature):
         try:

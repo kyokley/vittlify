@@ -1,12 +1,17 @@
-from django.core.urlresolvers import reverse
-from django.test import TestCase
 from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
+from django.urls import reverse
 
+from groceries.management.commands.seed_data import DEFAULT_PASSWORD
 from groceries.views import signin
 from groceries.forms import ImportFileForm
 from groceries.models import (ShoppingList,
                               Shopper,
                               Item,
+                              ShoppingListCategory,
+                              ShoppingListMember,
                               )
 
 from rest_framework import status
@@ -186,12 +191,117 @@ class TestShoppingListItemsView(APITestCase):
     def test_(self):
         expected = {'done': False,
                     'name': u'test item',
-                    'pk': 1,
-                    'shopping_list_id': 1,
+                    'pk': self.item.id,
+                    'shopping_list_id': self.shopping_list.id,
                     'category_id': None,
                     'comments': u'',
                     'guid': self.item.guid,
                     'category_name': None}
-        response = self.client.get(reverse('groceries:shopping_list_items', args=[self.item.id]))
+        # The view takes a shopping_list pk, not an item pk.
+        response = self.client.get(reverse('groceries:shopping_list_items',
+                                           args=[self.shopping_list.id]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(dict(response.data[0]), expected)
+
+class TestItemNew(TestCase):
+    def setUp(self):
+        self.shopper = Shopper.new(username='item_tester',
+                                   password='password',
+                                   email='item_tester@test.com')
+        self.shopping_list = ShoppingList.new('item test list',
+                                              self.shopper)
+
+    def test_new_creates_item(self):
+        item = Item.new('apples', self.shopping_list)
+        self.assertEqual('apples', item.name)
+        self.assertFalse(item.done)
+
+    def test_new_dedupes_against_undone_items(self):
+        first = Item.new('apples', self.shopping_list)
+        second = Item.new('apples', self.shopping_list)
+        self.assertEqual(first.id, second.id)
+
+    def test_readding_done_item_recycles_existing_row(self):
+        # The (name, shopping_list) unique constraint means a done item
+        # must be recycled rather than inserted as a new row.
+        first = Item.new('apples', self.shopping_list)
+        first.done = True
+        first.save()
+
+        second = Item.new('apples', self.shopping_list)
+
+        self.assertEqual(first.id, second.id)
+        self.assertFalse(second.done)
+        self.assertIsNone(second.date_completed)
+        self.assertEqual(1, Item.objects.filter(shopping_list=self.shopping_list,
+                                                name__iexact='apples').count())
+
+    def test_readding_done_item_applies_new_comments(self):
+        first = Item.new('apples', self.shopping_list, comments='granny smith')
+        first.done = True
+        first.save()
+
+        second = Item.new('apples', self.shopping_list, comments='honeycrisp')
+
+        self.assertEqual(first.id, second.id)
+        self.assertEqual('honeycrisp', second.comments)
+
+class TestShoppingListOwnerMembership(TestCase):
+    def setUp(self):
+        self.owner = Shopper.new(username='list_owner',
+                                 password='password',
+                                 email='list_owner@test.com')
+
+    def _membership_count(self, shopping_list):
+        return ShoppingListMember.objects.filter(shopper=self.owner,
+                                                 shopping_list=shopping_list).count()
+
+    def test_manager_create_creates_owner_membership(self):
+        shopping_list = ShoppingList.objects.create(name='manager list',
+                                                    owner=self.owner)
+        self.assertEqual(1, self._membership_count(shopping_list))
+
+    def test_new_creates_owner_membership(self):
+        shopping_list = ShoppingList.new('new list', self.owner)
+        self.assertEqual(1, self._membership_count(shopping_list))
+
+    def test_direct_save_creates_owner_membership(self):
+        shopping_list = ShoppingList(name='saved list', owner=self.owner)
+        shopping_list.save()
+        self.assertEqual(1, self._membership_count(shopping_list))
+
+    @mock.patch('groceries.models.ShoppingListMember.objects.get_or_create')
+    def test_failed_membership_creation_leaves_no_orphan_list(self, mock_get_or_create):
+        # Patch get_or_create (not create): Manager.create/get_or_create are
+        # QuerySet methods resolved via Manager.__getattr__, so patching
+        # objects.create would be bypassed by QuerySet-internal calls.
+        mock_get_or_create.side_effect = Exception('member creation failed')
+
+        with self.assertRaises(Exception):
+            ShoppingList.objects.create(name='orphan list', owner=self.owner)
+
+        self.assertFalse(ShoppingList.objects.filter(name='orphan list').exists())
+
+class TestSeedDataCommand(TestCase):
+    @override_settings(DEBUG=True)
+    def test_seed_is_idempotent(self):
+        call_command('seed_data')
+        call_command('seed_data')
+
+        self.assertEqual(2, User.objects.filter(username__in=['alice', 'bob']).count())
+        self.assertEqual(2, ShoppingList.objects.count())
+        self.assertEqual(9, Item.objects.count())
+        self.assertEqual(3, ShoppingListCategory.objects.count())
+        self.assertEqual(3, ShoppingListMember.objects.count())
+
+    @override_settings(DEBUG=True)
+    def test_seed_sets_known_password(self):
+        call_command('seed_data')
+
+        alice = User.objects.get(username='alice')
+        self.assertTrue(alice.check_password(DEFAULT_PASSWORD))
+
+    @override_settings(DEBUG=False)
+    def test_seed_refuses_to_run_when_debug_is_disabled(self):
+        with self.assertRaises(CommandError):
+            call_command('seed_data')

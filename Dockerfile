@@ -1,9 +1,14 @@
-ARG BASE_IMAGE=python:3.9-slim-bullseye
+ARG BASE_IMAGE=python:3.14-slim
+# Pinned: uv versions can change lock semantics, breaking --frozen reproducibility
+ARG UV_VERSION=0.12.3
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
 FROM ${BASE_IMAGE} AS base
 ENV VIRTUAL_ENV=/venv
 RUN python3 -m venv $VIRTUAL_ENV
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+COPY --from=uv /uv /uvx /bin/
 
 RUN apt-get update && \
         apt-get upgrade -y && \
@@ -16,10 +21,9 @@ RUN apt-get update && \
         rm -rf /var/cache/apt/* /var/lib/apt/lists/*
 
 WORKDIR /code
-COPY pyproject.toml poetry.lock ./
+COPY pyproject.toml uv.lock ./
 
-RUN pip install --upgrade --no-cache-dir pip poetry wheel && \
-        poetry install --no-dev
+RUN uv sync --frozen --no-group dev --no-install-project --active
 
 
 FROM base AS dev
@@ -31,13 +35,16 @@ RUN apt-get update && \
 
 WORKDIR /code
 
-COPY pyproject.toml poetry.lock ./
-RUN poetry install
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-install-project --active
 
 
 FROM base AS prod
 ENV VIRTUAL_ENV=/venv
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+# uv was only needed to build the dev/prod dependency layers
+RUN rm -f /bin/uv /bin/uvx
 
 COPY . /code
 WORKDIR /code
