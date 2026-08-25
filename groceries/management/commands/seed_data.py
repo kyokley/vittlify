@@ -51,6 +51,7 @@ class Command(BaseCommand):
 
         self._add_item(costco_list, 'Paper Towels')
         self._add_item(costco_list, 'Olive Oil')
+        self._add_item(costco_list, 'Laundry Detergent')
         self._add_item(costco_list, 'Rotisserie Chicken', done=True)
 
         self.stdout.write(self.style.SUCCESS('Successfully seeded the database.'))

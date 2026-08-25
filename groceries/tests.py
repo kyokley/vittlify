@@ -64,7 +64,7 @@ class TestSignIn(TestCase):
         mock_SignInForm.return_value = self.form
 
         signin(self.request)
-        mock_authenticate.assert_called_once_with(username=self.new_username,
+        mock_authenticate.assert_called_once_with(username=self.new_username.upper(),
                                                   password=self.password)
         self.assertTrue(mock_login.called)
 
@@ -90,7 +90,7 @@ class TestSignIn(TestCase):
                                  'Invalid User',
                                  signin,
                                  self.request)
-        mock_authenticate.assert_called_once_with(username=self.new_username,
+        mock_authenticate.assert_called_once_with(username=self.new_username.upper(),
                                                   password=self.password)
         self.assertFalse(mock_login.called)
 
@@ -190,7 +190,7 @@ class TestShoppingListItemsView(APITestCase):
 
     def test_(self):
         expected = {'done': False,
-                    'name': u'test item',
+                    'name': u'Test Item',
                     'pk': self.item.id,
                     'shopping_list_id': self.shopping_list.id,
                     'category_id': None,
@@ -213,7 +213,7 @@ class TestItemNew(TestCase):
 
     def test_new_creates_item(self):
         item = Item.new('apples', self.shopping_list)
-        self.assertEqual('apples', item.name)
+        self.assertEqual('Apples', item.name)
         self.assertFalse(item.done)
 
     def test_new_dedupes_against_undone_items(self):
@@ -290,7 +290,7 @@ class TestSeedDataCommand(TestCase):
 
         self.assertEqual(2, User.objects.filter(username__in=['alice', 'bob']).count())
         self.assertEqual(2, ShoppingList.objects.count())
-        self.assertEqual(9, Item.objects.count())
+        self.assertEqual(10, Item.objects.count())
         self.assertEqual(3, ShoppingListCategory.objects.count())
         self.assertEqual(3, ShoppingListMember.objects.count())
 
