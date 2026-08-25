@@ -78,8 +78,10 @@ def signin(request):
             if not user:
                 raise Exception('Invalid User')
 
-            # Django requires a call to authenticate
-            user = authenticate(username=user.username, password=password)
+            # Django requires a call to authenticate. Pass along the
+            # username as submitted; the auth backend performs the
+            # case-insensitive match.
+            user = authenticate(username=username, password=password)
 
             if user and user.is_active:
                 login(request, user)

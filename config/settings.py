@@ -56,6 +56,10 @@ INSTALLED_APPS = (
     'django_extensions',
 )
 
+AUTHENTICATION_BACKENDS = [
+    'groceries.auth.CaseInsensitiveModelBackend',
+]
+
 MIDDLEWARE = (
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

@@ -90,7 +90,7 @@ class TestSignIn(TestCase):
                                  'Invalid User',
                                  signin,
                                  self.request)
-        mock_authenticate.assert_called_once_with(username=self.new_username,
+        mock_authenticate.assert_called_once_with(username=self.new_username.upper(),
                                                   password=self.password)
         self.assertFalse(mock_login.called)
 
@@ -190,7 +190,7 @@ class TestShoppingListItemsView(APITestCase):
 
     def test_(self):
         expected = {'done': False,
-                    'name': u'test item',
+                    'name': u'Test Item',
                     'pk': self.item.id,
                     'shopping_list_id': self.shopping_list.id,
                     'category_id': None,

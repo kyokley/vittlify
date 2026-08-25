@@ -41,7 +41,7 @@ class Item(models.Model):
             shopping_list,
             comments='',
             ):
-        trimmed_name = name.strip()
+        trimmed_name = name.strip().title()
         existing = (cls.objects
                        .filter(shopping_list=shopping_list)
                        .filter(name__iexact=trimmed_name)

@@ -1,8 +1,30 @@
 import json
 import base64
+from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth.models import User
+from django.db.models import Q
 from rest_framework.authentication import SessionAuthentication
 from config.settings import ALEXA_PASS
 from groceries.models import Shopper
+
+
+class CaseInsensitiveModelBackend(ModelBackend):
+    """Authenticate against a username matched case-insensitively."""
+
+    def authenticate(self, request, username=None, password=None, **kwargs):
+        if username is None:
+            username = kwargs.get(User.USERNAME_FIELD)
+        try:
+            user = User.objects.get(Q(username__iexact=username))
+        except User.DoesNotExist:
+            # Run the default password hasher once to mitigate timing attacks
+            User().set_password(password)
+            return None
+
+        if user.check_password(password) and self.user_can_authenticate(user):
+            return user
+        return None
+
 
 class UnsafeSessionAuthentication(SessionAuthentication):
     def authenticate(self, request):
